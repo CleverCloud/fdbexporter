@@ -121,11 +121,11 @@ fn parse_fdb_timeout(arg: &str) -> Result<Duration, String> {
 pub async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     tracing_subscriber::fmt::init();
 
+    let cli = CommandArgs::parse();
+
     // Initialize FoundationDB client
     // Safe because we drop it before the program exits
     let _fdb_network = unsafe { foundationdb::boot() };
-
-    let cli = CommandArgs::parse();
 
     tokio::select! {
         server = run_http_server(&cli) => {
