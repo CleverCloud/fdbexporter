@@ -1,151 +1,74 @@
+name: Continuous integration
 on: [push, pull_request]
 
-name: Continuous integration
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Keep debug assertions, but avoid generating and caching debug symbols in CI.
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
-  check:
-    name: Check
-    runs-on: ubuntu-latest
+  lint:
+    name: Rustfmt and Clippy
+    runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions-rs/toolchain@v1
+      - &checkout
+        uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@v1
         with:
-          profile: minimal
           toolchain: stable
-          override: true
-      - uses: actions-rs/cargo@v1
-        with:
-          command: check
-
-  test:
-    name: Test Suite
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2
-      - uses: actions-rs/toolchain@v1
-        with:
-          profile: minimal
-          toolchain: stable
-          override: true
-      - name: Setup FoundationDB
-        uses: foundationdb-rs/foundationdb-actions-install@v2.3.0
-        with:
-          version: "7.3.43"
-      - uses: actions-rs/cargo@v1
-        with:
-          command: test
-
-  test-fdb-7_4:
-    name: Test Suite (binary, fdb-7_4)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2
-      - uses: actions-rs/toolchain@v1
-        with:
-          profile: minimal
-          toolchain: stable
-          override: true
-      - name: Setup FoundationDB
-        uses: foundationdb-rs/foundationdb-actions-install@v2.3.0
-        with:
-          version: "7.4.10"
-      - run: cargo test --no-default-features --features binary,fdb-7_4
-
-  fmt:
-    name: Rustfmt
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2
-      - uses: actions-rs/toolchain@v1
-        with:
-          profile: minimal
-          toolchain: stable
-          override: true
-      - run: rustup component add rustfmt
-      - uses: actions-rs/cargo@v1
-        with:
-          command: fmt
-          args: --all -- --check
-
-  clippy:
-    name: Clippy
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2
-      - uses: actions-rs/toolchain@v1
-        with:
-          profile: minimal
-          toolchain: stable
-          override: true
-      - run: rustup component add clippy
-      - uses: actions-rs/cargo@v1
-        with:
-          command: clippy
-          args: --all-targets -- -D warnings
-
-  # Feature-gated modes. None of these jobs needs FoundationDB installed:
-  # the no-fdb modes have no foundationdb crate, and check/clippy never link.
-
-  check-no-fdb:
-    name: Check (no fdb)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2
-      - uses: actions-rs/toolchain@v1
-        with:
-          profile: minimal
-          toolchain: stable
-          override: true
-      - run: cargo check --lib --tests --no-default-features
+          components: rustfmt, clippy
+      - run: cargo fmt --all -- --check
+      - &cache
+        uses: Swatinem/rust-cache@v2.9.3
+      # Clippy checks these targets without linking a native client.
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
+      - run: cargo clippy --locked --all-targets --no-default-features --features binary,fdb-7_1 -- -D warnings
+      - name: Check each client API without the binary
+        run: |
+          for feature in fdb-7_1 fdb-7_3 fdb-7_4; do
+            cargo clippy --locked --lib --tests --no-default-features --features "$feature" -- -D warnings
+          done
 
   test-no-fdb:
     name: Test Suite (no fdb)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions-rs/toolchain@v1
+      - *checkout
+      - &rust
+        uses: dtolnay/rust-toolchain@v1
         with:
-          profile: minimal
           toolchain: stable
-          override: true
-      - run: cargo test --no-default-features
+      - *cache
+      - run: cargo test --locked --no-default-features
 
-  clippy-no-fdb:
-    name: Clippy (no fdb)
-    runs-on: ubuntu-latest
+  test:
+    name: Test Suite (${{ matrix.os }}, FoundationDB ${{ matrix.fdb.version }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, ubuntu-26.04-arm]
+        fdb:
+          - version: "7.3.77"
+            args: ""
+          - version: "7.4.11"
+            args: "--no-default-features --features binary,fdb-7_4"
+    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions-rs/toolchain@v1
+      - *checkout
+      - *rust
+      - uses: Swatinem/rust-cache@v2.9.3
         with:
-          profile: minimal
-          toolchain: stable
-          override: true
-      - run: rustup component add clippy
-      - run: cargo clippy --all-targets --no-default-features -- -D warnings
-
-  check-fdb-7_1:
-    name: Check (binary, fdb-7_1)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2
-      - uses: actions-rs/toolchain@v1
+          key: ${{ matrix.os }}-${{ matrix.fdb.version }}
+      - name: Setup FoundationDB
+        uses: foundationdb-rs/foundationdb-actions-install@v3.0.0
         with:
-          profile: minimal
-          toolchain: stable
-          override: true
-      - run: cargo check --no-default-features --features binary,fdb-7_1
-
-  clippy-lib-fdb:
-    name: Clippy (lib, fdb-7_4, fdb-7_3 and fdb-7_1)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2
-      - uses: actions-rs/toolchain@v1
-        with:
-          profile: minimal
-          toolchain: stable
-          override: true
-      - run: rustup component add clippy
-      - run: cargo clippy --lib --tests --no-default-features --features fdb-7_4 -- -D warnings
-      - run: cargo clippy --lib --tests --no-default-features --features fdb-7_3 -- -D warnings
-      - run: cargo clippy --lib --tests --no-default-features --features fdb-7_1 -- -D warnings
+          version: ${{ matrix.fdb.version }}
+          server: "false"
+      - run: cargo test --locked ${{ matrix.fdb.args }}
