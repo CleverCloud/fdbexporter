@@ -35,7 +35,7 @@ the container. You can start with [a sample cluster](#running-with-a-sample-foun
 to try the exporter.*
 
 ```
-# Pull exporter version 2.4.0 for FoundtionDB version 7.3.77
+# Pull exporter version 2.4.0 for FoundationDB version 7.3.77
 docker pull clevercloud/fdbexporter:2.4.0-7.3.77
 # Environment variables:
 #   FDB_COORDINATOR: DNS name of the coordinator node
@@ -48,18 +48,19 @@ docker run \
   clevercloud/fdbexporter:2.4.0-7.3.77
 ```
 
-The exporter images are tagged based on both the exporter version and on
-FoundationDB versions. Each new version of the exporter will create a container
-tag as follow: `${exporter_version}-${foundationdb_version}`. Our CI will create
-tags for latest patch version for FoundationDB `7.4`, `7.3` and `7.1`. We do not create
-tag for version `7.2` as it shouldn't be used in production. For `7.3` and `7.1`, the
-latest patch is the latest release not flagged as a pre-release on GitHub. Every `7.4`
-release is flagged as one, so `7.4` images follow the latest `7.4` patch.
+Each new release publishes `<exporter-version>-<foundationdb-version>` and
+`latest-<foundationdb-version>` tags. CI selects the latest stable patches for
+FoundationDB 7.1 and 7.3, the latest 7.4 patch including pre-releases, and 7.1.37.
+We skip 7.2 because it is unsuitable for production.
+
+New 7.3 and 7.4 images support both `linux/amd64` and `linux/arm64` under the same
+tag. Docker selects the platform automatically. The 7.1 images remain AMD64-only
+because those releases lack an ARM64 client package.
 
 ### Binary
 
-Go to [releases](https://github.com/CleverCloud/fdbexporter/releases) page
-and download the compressed asset matching your system distribution.
+Download the Linux archive matching your CPU (`x86_64` or `aarch64`) from
+[releases](https://github.com/CleverCloud/fdbexporter/releases).
 
 The binary is built for the FoundationDB 7.3 API and loads the client library
 (`libfdb_c`) at runtime: install the `foundationdb-clients` package matching the
@@ -95,7 +96,7 @@ curl localhost:9090
 ```
 
 Set `FDB_VERSION` to run another FoundationDB version, for instance
-`FDB_VERSION=7.4.10 docker compose up -d --build`.
+`FDB_VERSION=7.4.11 docker compose up -d --build`.
 
 ## Using fdbexporter as a library
 

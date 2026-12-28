@@ -1,19 +1,21 @@
 name-template: 'v$RESOLVED_VERSION 🦀'
 tag-template: 'v$RESOLVED_VERSION'
-exclude-labels:
-  - 'skip-changelog'
-version-resolver:
-  major:
-    labels:
-      - 'breaking-change'
-  default: patch
 categories:
+  - type: pre-exclude
+    when:
+      label: 'skip-changelog'
   - title: '⚠️ Breaking changes'
-    label: 'breaking-change'
+    semver-increment: major
+    when:
+      label: 'breaking-change'
   - title: '🚀 Enhancements'
-    label: 'enhancement'
+    when:
+      label: 'enhancement'
   - title: '🐛 Bug Fixes'
-    label: 'bug'
+    when:
+      label: 'bug'
+  - type: version-resolver
+    semver-increment: patch
 template: |
   $CHANGES
 
